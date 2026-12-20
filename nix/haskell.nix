@@ -404,15 +404,22 @@ let
             # Musl builds are same-arch cross-compiles so GHC can run TH in-process (glibc) instead.
             packages.plutus-core.components.library.ghcOptions = [ "-fexternal-interpreter" ];
           })
-          ({ config, lib, ... }@args: {
+          ({ config, lib, pkgs, ... }@args: {
             options.packages = lib.genAttrs config.package-keys (_:
               lib.mkOption {
                 type = lib.types.submodule (
                   { config, lib, ... }:
                   lib.mkIf config.package.isLocal
                   {
-                    configureFlags = [ "--ghc-option=-Werror"]
-                      ++ lib.optional (args.config.compiler.version == "8.10.7") "--ghc-option=-Wwarn=unused-packages";
+                    # Windows is cross-compiled with windowsCompilerNixName, a newer GHC than
+                    # the default one, and a newer GHC reports warnings the default does not
+                    # (an import of foldl' is redundant from base 4.20 on and required before).
+                    # Warnings are errors on the default compiler only.
+                    configureFlags =
+                      if pkgs.stdenv.hostPlatform.isWindows
+                      then [ "--ghc-option=-Wwarn" ]
+                      else [ "--ghc-option=-Werror"]
+                        ++ lib.optional (args.config.compiler.version == "8.10.7") "--ghc-option=-Wwarn=unused-packages";
                   }
                 );
               });
